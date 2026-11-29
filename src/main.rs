@@ -267,6 +267,10 @@
     )
 )]
 #![cfg_attr(
+    all(nightly, feature = "unstable", doc),
+    feature(rustdoc_missing_doc_code_examples)
+)]
+#![cfg_attr(
     all(nightly, feature = "unstable"),
     deny(rustdoc::missing_doc_code_examples)
 )]

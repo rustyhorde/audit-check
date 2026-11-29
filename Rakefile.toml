@@ -3,19 +3,12 @@
 #
 # Quick reference:
 #
-#   cargo rake                           default (most: fmt→clippy→build→test→coverage)
+#   cargo rake                           default (most: fmt→clippy→build→test→docs→coverage)
 #   cargo rake most ^test ^coverage      skip tests and coverage
 #   cargo rake most clean                add cargo clean
-#   cargo rake all                       everything (puc + most + clean)
+#   cargo rake all                       everything (puc + most + audit + clean)
 #   cargo rake daily                     alias for all (morning full-pipeline run)
 # =============================================================================
-
-# ---------------------------------------------------------------------------
-# lifecycle
-# ---------------------------------------------------------------------------
-
-[lifecycle]
-address = "10.0.0.3:9999"
 
 # ---------------------------------------------------------------------------
 # tools
@@ -39,11 +32,59 @@ check = ["cargo", "llvm-cov", "--version"]
 install = ["cargo", "install", "cargo-llvm-cov", "--force", "--locked"]
 update = true
 
+[tool.cargo.audit]
+crate = "cargo-audit"
+check = ["cargo", "audit", "--version"]
+install = ["cargo", "install", "cargo-audit", "--force", "--locked"]
+update = true
+
 [tool.fish.puc]
 hint = "The 'puc' fish function is required to run this target"
 
 # ---------------------------------------------------------------------------
-# update
+# update (puc)
+#
+# Pull, clean and pause on every host. Only the primary host (10.0.0.3) also
+# runs `cargo update` and offers to push the Cargo.lock change. rakemond
+# leaves this target's time out of the tracked totals (time_tracking = false),
+# so the wait at the spacebar prompt doesn't count.
+#
+# Linux / macOS: the `puc` fish function (~/.config/fish/functions/puc.fish).
+#   Mark the primary host once with:  set -U puc_primary 1
+#
+# Windows: rake runs this through pwsh (or Windows PowerShell if pwsh isn't
+# installed), which loads your profile. One-time setup:
+#
+#   1. Allow profile scripts to run:
+#        Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+#   2. Create the profile if it doesn't exist, then open it:
+#        if (-not (Test-Path $PROFILE)) { New-Item -Force $PROFILE }
+#        notepad $PROFILE
+#      (pwsh and Windows PowerShell 5.1 use different profile files. Edit the
+#       profile of whichever one rake will use, which is pwsh if installed.)
+#   3. Paste this function, save, and open a new shell:
+#
+#      function puc {
+#          git rev-parse --abbrev-ref --symbolic-full-name '@{u}' *> $null
+#          if ($LASTEXITCODE -ne 0) { throw 'puc: no upstream tracking branch set' }
+#          git diff --quiet;          $dirty = $LASTEXITCODE -ne 0
+#          git diff --cached --quiet; if ($LASTEXITCODE -ne 0) { $dirty = $true }
+#          $stashed = $false
+#          if ($dirty) { git stash; $stashed = $LASTEXITCODE -eq 0 }
+#          $failed = $false
+#          try {
+#              git pull;    if ($LASTEXITCODE -ne 0) { $failed = $true }
+#              if (-not $failed) { cargo clean; if ($LASTEXITCODE -ne 0) { $failed = $true } }
+#          } finally {
+#              if ($stashed) { git stash pop }   # runs on Ctrl+C too
+#          }
+#          Write-Host -NoNewline 'Press the spacebar to continue...'
+#          while ([Console]::ReadKey($true).Key -ne 'Spacebar') { }
+#          Write-Host ''
+#          if ($failed) { throw 'puc: pull or clean failed' }
+#      }
+#
+#   4. Check it works:  Get-Command puc
 # ---------------------------------------------------------------------------
 
 [target.puc]
@@ -52,8 +93,17 @@ time_tracking = false
 
 [[target.puc.command]]
 name = "puc"
-platform = ["linux"]
 fish = "puc"
+sh = "fish -c puc"
+
+# A platform variant replaces the base target entirely, so the fish tool check
+# above never runs on Windows.
+[target.puc.windows]
+time_tracking = false
+
+[[target.puc.windows.command]]
+name = "puc"
+ps = "if (Get-Command puc -ErrorAction Ignore) { puc } else { throw 'puc is not defined: see the Windows setup in the Rakefile.toml header' }"
 
 # ---------------------------------------------------------------------------
 # fmt
@@ -102,6 +152,14 @@ name = "nextest"
 cmd = ["cargo", "matrix", "nextest", "run"]
 
 # ---------------------------------------------------------------------------
+# docs
+# ---------------------------------------------------------------------------
+
+[[target.docs.command]]
+name = "docs"
+cmd = ["cargo", "doc", "--no-deps", "--all-features"]
+
+# ---------------------------------------------------------------------------
 # coverage
 # ---------------------------------------------------------------------------
 
@@ -122,6 +180,17 @@ name = "html"
 cmd = ["cargo", "llvm-cov", "report", "--html"]
 
 # ---------------------------------------------------------------------------
+# audit
+# ---------------------------------------------------------------------------
+
+[target.audit]
+tools = ["audit"]
+
+[[target.audit.command]]
+name = "audit"
+cmd = ["cargo", "audit", "--deny", "warnings"]
+
+# ---------------------------------------------------------------------------
 # clean
 # ---------------------------------------------------------------------------
 
@@ -140,10 +209,10 @@ ps = "Remove-Item -Force lcov.info -ErrorAction Ignore"
 # ---------------------------------------------------------------------------
 
 [target.most]
-depends_on = ["fmt", "clippy", "build", "test", "coverage"]
+depends_on = ["fmt", "clippy", "build", "test", "docs", "coverage"]
 
 [target.all]
-depends_on = ["puc", "fmt", "clippy", "build", "test", "coverage", "clean"]
+depends_on = ["puc", "fmt", "clippy", "build", "test", "docs", "coverage", "audit", "clean"]
 
 [target.daily]
 depends_on = ["all"]
