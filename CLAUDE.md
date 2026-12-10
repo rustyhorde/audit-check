@@ -23,6 +23,9 @@ cargo clippy
 
 # Check with nightly (activates the full deny list in main.rs)
 cargo +nightly check
+
+# Run the on-demand macOS CI pipeline against a branch
+gh workflow run macos.yml --ref <branch>
 ```
 
 The build script (`build.rs`) uses `rustversion` to set a `nightly` cfg flag; the massive `deny(...)` lint list in `main.rs` only activates on nightly.
@@ -57,6 +60,13 @@ The build script (`build.rs`) uses `rustversion` to set a `nightly` cfg flag; th
 ### Docker / deployment
 
 The action runs via Docker (see `action.yml`). Pre-built musl binaries are committed to `binary/`. `Dockerfile` copies `binary/cargo-audit` and `binary/audit-check` into the Alpine image — no Rust toolchain is installed in the image itself.
+
+### CI
+
+`.github/workflows/` calls the shared `rustyhorde/workflows` reusable workflows, pinned by SHA:
+
+- `cargo-matrix.yml` runs rustfmt, then nightly clippy, tests (1.88.0, stable, beta, nightly) and coverage on Linux and Windows (gnu + msvc).
+- `macos.yml` runs the same clippy + test + coverage chain on `macos-latest`, but only on demand (`workflow_dispatch`, e.g. `gh workflow run macos.yml --ref <branch>`). GitHub-hosted macOS runners are capacity constrained, so macOS is not part of PR CI or the required checks on `master`; macOS builds are verified locally.
 
 ### Git submodule
 
