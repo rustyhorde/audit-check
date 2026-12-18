@@ -19,12 +19,11 @@ use tracing::trace;
 use crate::{error::AuditCheckError, utils::handle_join_error};
 
 pub(crate) fn audit(
-    deny: &str,
+    command: &str,
     tx_stdout: Sender<String>,
     tx_stderr: Sender<String>,
     tx_code: Sender<i32>,
 ) -> Result<()> {
-    let command = format!("cargo audit -D{deny}");
     trace!("Running '{command}'");
     let mut cmd = std::process::Command::new("sh");
     let _ = cmd.arg("-c");
@@ -81,11 +80,40 @@ fn handle_status(exit_status: ExitStatus, tx: Sender<i32>) -> Result<()> {
 
 #[cfg(test)]
 mod test {
-    use super::{handle_status, handle_stderr, handle_stdout};
+    use super::{audit, handle_status, handle_stderr, handle_stdout};
     use std::{
         process::{Command, Stdio},
         sync::mpsc::channel,
     };
+
+    #[test]
+    fn audit_streams_output_and_code() -> anyhow::Result<()> {
+        let (tx_stdout, rx_stdout) = channel();
+        let (tx_stderr, rx_stderr) = channel();
+        let (tx_code, rx_code) = channel();
+        // The sleep makes sure the wait loop polls at least once before exit.
+        audit(
+            "echo out1; echo out2; echo err >&2; sleep 0.1; exit 3",
+            tx_stdout,
+            tx_stderr,
+            tx_code,
+        )?;
+        assert_eq!(rx_stdout.iter().collect::<Vec<_>>(), vec!["out1", "out2"]);
+        assert_eq!(rx_stderr.iter().collect::<Vec<_>>(), vec!["err"]);
+        assert_eq!(rx_code.recv()?, 3);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn audit_signal_exit_is_error() {
+        let (tx_stdout, _rx_stdout) = channel();
+        let (tx_stderr, _rx_stderr) = channel();
+        let (tx_code, _rx_code) = channel();
+        // A process killed by a signal has no exit code.
+        let res = audit("kill -9 $$", tx_stdout, tx_stderr, tx_code);
+        assert!(res.is_err());
+    }
 
     #[test]
     fn handle_stdout_works() -> anyhow::Result<()> {

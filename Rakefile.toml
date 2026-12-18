@@ -32,6 +32,12 @@ check = ["cargo", "llvm-cov", "--version"]
 install = ["cargo", "install", "cargo-llvm-cov", "--force", "--locked"]
 update = true
 
+[tool.cargo.covsum]
+crate = "cargo-covsum"
+check = ["cargo", "covsum", "--version"]
+install = ["cargo", "install", "cargo-covsum", "--force", "--locked"]
+update = true
+
 [tool.cargo.audit]
 crate = "cargo-audit"
 check = ["cargo", "audit", "--version"]
@@ -165,11 +171,17 @@ cmd = ["cargo", "doc", "--no-deps", "--all-features"]
 
 [target.coverage]
 depends_on = ["test"]
-tools = ["matrix", "llvm-cov", "nextest"]
+tools = ["matrix", "llvm-cov", "nextest", "covsum"]
 
 [[target.coverage.command]]
 name = "coverage"
 cmd = ["cargo", "matrix", "-F", "unstable", "llvm-cov", "nextest", "--no-report"]
+
+# A compact summary of `cargo llvm-cov report` (fits narrow terminals) that
+# also fails the build under 80% region coverage.
+[[target.coverage.command]]
+name = "gate"
+cmd = ["cargo", "covsum", "--fail-under-regions", "80"]
 
 [[target.coverage.command]]
 name = "lcov.info"
