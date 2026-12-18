@@ -2,6 +2,21 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Use rake targets, not bare cargo
+
+Build, lint, test, document and measure coverage through `cargo rake <target>` (targets are in `Rakefile.toml`; `cargo rake list` shows them), not bare `cargo` commands:
+
+| Instead of | Run |
+|---|---|
+| `cargo build` | `cargo rake build` |
+| `cargo clippy` | `cargo rake clippy` |
+| `cargo test` / `cargo nextest run` | `cargo rake test` |
+| `cargo doc` | `cargo rake docs` |
+| `cargo llvm-cov` | `cargo rake coverage` |
+| all of the above | `cargo rake` (the `most` target) |
+
+Rake runs each step over the project's cargo-matrix feature combinations, installs the tools it needs, and reports every run's timing to rakemond. A bare `cargo` command does none of that, so the build time is lost. Use bare `cargo` only for what no target covers, such as running one test by name, `cargo run`, `cargo add` or `cargo update`, and still finish with `cargo rake` before calling a change done.
+
 ## What this is
 
 `audit-check` is a GitHub Action that runs `cargo audit` inside a Docker container and optionally creates a GitHub issue when RustSec advisories are found. The binary is built for `x86_64-unknown-linux-musl`, copied into `binary/audit-check`, and bundled with a pre-built `cargo-audit` binary into an Alpine-based Docker image.
