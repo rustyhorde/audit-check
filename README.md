@@ -95,7 +95,7 @@ Install the binary and run it directly. `cargo audit` must also be installed.
 **Install:**
 
 ```sh
-# Pre-built binary via cargo-binstall (fastest)
+# Pre-built binary via cargo-binstall (fastest; Linux and Windows only)
 cargo binstall audit-check
 
 # Or build from source
