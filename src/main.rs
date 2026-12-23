@@ -27,20 +27,16 @@
 #![cfg_attr(
     all(feature = "unstable", nightly),
     feature(
-        explicit_tail_calls,
-        link_llvm_intrinsics,
         multiple_supertrait_upcastable,
         must_not_suspend,
         non_exhaustive_omitted_patterns_lint,
         strict_provenance_lints,
-        supertrait_item_shadowing,
         unqualified_local_imports,
     )
 )]
 #![cfg_attr(
     nightly,
     deny(
-        aarch64_softfloat_neon,
         absolute_paths_not_starting_with_crate,
         ambiguous_derive_helpers,
         ambiguous_glob_imported_traits,
@@ -64,6 +60,7 @@
         const_evaluatable_unchecked,
         const_item_interior_mutations,
         const_item_mutation,
+        c_void_returns,
         dangling_pointers_from_locals,
         dangling_pointers_from_temporaries,
         dead_code,
@@ -78,6 +75,7 @@
         dropping_copy_types,
         dropping_references,
         duplicate_macro_attributes,
+        duplicate_parameter_names,
         dyn_drop,
         edition_2024_expr_fragment_specifier,
         elided_lifetimes_in_paths,
@@ -102,6 +100,7 @@
         inline_no_sanitize,
         integer_to_ptr_transmutes,
         internal_eq_trait_method_impls,
+        internal_features,
         invalid_doc_attributes,
         invalid_from_utf8,
         invalid_nan_comparisons,
@@ -117,6 +116,7 @@
         malformed_diagnostic_format_literals,
         map_unit_fn,
         meta_variable_misuse,
+        method_call_on_diverging_infer_var,
         mismatched_lifetime_syntaxes,
         misplaced_diagnostic_attributes,
         missing_abi,
@@ -138,17 +138,20 @@
         noop_method_call,
         opaque_hidden_inferred_bound,
         overlapping_range_endpoints,
+        partial_stack_protector,
         path_statements,
         private_bounds,
         private_interfaces,
         ptr_to_integer_transmute_in_consts,
+        raw_borrows_via_references,
+        recursion_depth_exceeding_limit,
         redundant_imports,
         redundant_lifetimes,
         redundant_semicolons,
         refining_impl_trait_internal,
         refining_impl_trait_reachable,
         renamed_and_removed_lints,
-        repr_c_enums_larger_than_int,
+        repeated_reprs,
         rtsan_nonblocking_async,
         rust_2021_incompatible_closure_captures,
         rust_2021_incompatible_or_patterns,
@@ -158,11 +161,13 @@
         rust_2024_incompatible_pat,
         rust_2024_prelude_collisions,
         self_constructor_from_outer_item,
+        semicolon_in_expressions_from_non_local_macros,
         single_use_lifetimes,
         special_module_name,
         stable_features,
         static_mut_refs,
         suspicious_double_ref_op,
+        suspicious_runtime_symbol_definitions,
         tail_expr_drop_order,
         trivial_bounds,
         trivial_casts,
@@ -177,7 +182,6 @@
         ungated_async_fn_track_caller,
         unit_bindings,
         unknown_diagnostic_attributes,
-        unknown_lints,
         unnameable_test_items,
         unnameable_types,
         unnecessary_transmutes,
@@ -226,29 +230,24 @@
 #![cfg_attr(
     all(feature = "unstable", nightly),
     allow(
-        internal_features,
         incomplete_features,
         unstable_features,
-        reason = "the `unstable` feature exists to turn these on"
+        reason = "the `unstable` feature exists to turn on unstable compiler features"
     )
 )]
 // If nightly and not unstable, deny `incomplete_features` and `unstable_features`
 #![cfg_attr(
     all(not(feature = "unstable"), nightly),
-    deny(internal_features, incomplete_features, unstable_features)
+    deny(incomplete_features, unstable_features)
 )]
 // The unstable lints
 #![cfg_attr(
     all(feature = "unstable", nightly),
     deny(
-        deprecated_llvm_intrinsic,
         implicit_provenance_casts,
         multiple_supertrait_upcastable,
         must_not_suspend,
         non_exhaustive_omitted_patterns,
-        resolving_to_items_shadowing_supertrait_items,
-        shadowing_supertrait_items,
-        tail_call_track_caller,
         unqualified_local_imports,
     )
 )]
@@ -259,17 +258,17 @@
 #![cfg_attr(
     nightly,
     deny(
-        clippy::unwrap_used,
+        clippy::allow_attributes_without_reason,
+        clippy::arithmetic_side_effects,
         clippy::expect_used,
+        clippy::get_unwrap,
+        clippy::indexing_slicing,
         clippy::panic,
-        clippy::unreachable,
         clippy::todo,
         clippy::unimplemented,
-        clippy::indexing_slicing,
-        clippy::arithmetic_side_effects,
-        clippy::get_unwrap,
+        clippy::unreachable,
         clippy::unwrap_in_result,
-        clippy::allow_attributes_without_reason,
+        clippy::unwrap_used,
     )
 )]
 // rustdoc lints
@@ -277,15 +276,18 @@
     nightly,
     deny(
         rustdoc::bare_urls,
+        rustdoc::broken_footnote,
         rustdoc::broken_intra_doc_links,
         rustdoc::invalid_codeblock_attributes,
         rustdoc::invalid_html_tags,
+        rustdoc::invalid_markdown_table,
         rustdoc::invalid_rust_codeblocks,
         rustdoc::missing_crate_level_docs,
         rustdoc::private_doc_tests,
         rustdoc::private_intra_doc_links,
         rustdoc::redundant_explicit_links,
         rustdoc::unescaped_backticks,
+        rustdoc::unused_footnote_definition,
     )
 )]
 #![cfg_attr(
