@@ -9,9 +9,9 @@
 use anyhow::Result;
 use std::{
     io::{BufRead, BufReader},
-    process::{ChildStderr, ChildStdout, ExitStatus, Stdio},
+    process::{ChildStderr, ChildStdout, Command, ExitStatus, Stdio},
     sync::mpsc::Sender,
-    thread,
+    thread::{Builder, sleep},
     time::Duration,
 };
 use tracing::trace;
@@ -25,7 +25,7 @@ pub(crate) fn audit(
     tx_code: Sender<i32>,
 ) -> Result<()> {
     trace!("Running '{command}'");
-    let mut cmd = std::process::Command::new("sh");
+    let mut cmd = Command::new("sh");
     let _ = cmd.arg("-c");
     let _ = cmd.arg(command);
     let _ = cmd.stdout(Stdio::piped());
@@ -34,10 +34,10 @@ pub(crate) fn audit(
     let mut child = cmd.spawn()?;
 
     let stdout = child.stdout.take().ok_or(AuditCheckError::Stdout)?;
-    let stdout_handle = thread::spawn(move || handle_stdout(stdout, &tx_stdout));
+    let stdout_handle = Builder::new().spawn(move || handle_stdout(stdout, &tx_stdout))?;
 
     let stderr = child.stderr.take().ok_or(AuditCheckError::Stderr)?;
-    let stderr_handle = thread::spawn(move || handle_stderr(stderr, &tx_stderr));
+    let stderr_handle = Builder::new().spawn(move || handle_stderr(stderr, &tx_stderr))?;
 
     loop {
         match child.try_wait() {
@@ -45,7 +45,7 @@ pub(crate) fn audit(
                 handle_status(exit_status, tx_code)?;
                 break;
             }
-            Ok(None) => thread::sleep(Duration::from_millis(500)),
+            Ok(None) => sleep(Duration::from_millis(500)),
             Err(e) => return Err(e.into()),
         }
     }
@@ -57,16 +57,16 @@ pub(crate) fn audit(
 
 fn handle_stdout(stdout: ChildStdout, tx: &Sender<String>) -> Result<()> {
     let stdout_reader = BufReader::new(stdout);
-    for line in stdout_reader.lines().map_while(Result::ok) {
-        tx.send(line)?;
+    for line in stdout_reader.lines() {
+        tx.send(line?)?;
     }
     Ok(())
 }
 
 fn handle_stderr(stderr: ChildStderr, tx: &Sender<String>) -> Result<()> {
     let stderr_reader = BufReader::new(stderr);
-    for line in stderr_reader.lines().map_while(Result::ok) {
-        tx.send(line)?;
+    for line in stderr_reader.lines() {
+        tx.send(line?)?;
     }
     Ok(())
 }
@@ -80,14 +80,18 @@ fn handle_status(exit_status: ExitStatus, tx: Sender<i32>) -> Result<()> {
 
 #[cfg(test)]
 mod test {
-    use super::{audit, handle_status, handle_stderr, handle_stdout};
+    use crate::{
+        audit::{audit, handle_status, handle_stderr, handle_stdout},
+        error::AuditCheckError,
+    };
+    use anyhow::Result;
     use std::{
         process::{Command, Stdio},
         sync::mpsc::channel,
     };
 
     #[test]
-    fn audit_streams_output_and_code() -> anyhow::Result<()> {
+    fn audit_streams_output_and_code() -> Result<()> {
         let (tx_stdout, rx_stdout) = channel();
         let (tx_stderr, rx_stderr) = channel();
         let (tx_code, rx_code) = channel();
@@ -116,12 +120,22 @@ mod test {
     }
 
     #[test]
-    fn handle_stdout_works() -> anyhow::Result<()> {
+    fn audit_invalid_utf8_is_error() {
+        let (tx_stdout, _rx_stdout) = channel();
+        let (tx_stderr, _rx_stderr) = channel();
+        let (tx_code, _rx_code) = channel();
+        // Dropping the rest of the output could hide an advisory.
+        let res = audit("printf '\\377\\n'", tx_stdout, tx_stderr, tx_code);
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn handle_stdout_works() -> Result<()> {
         let mut child = Command::new("echo")
             .arg("hello")
             .stdout(Stdio::piped())
             .spawn()?;
-        let stdout = child.stdout.take().unwrap();
+        let stdout = child.stdout.take().ok_or(AuditCheckError::Stdout)?;
         let (tx, rx) = channel();
         handle_stdout(stdout, &tx)?;
         drop(tx);
@@ -131,12 +145,12 @@ mod test {
     }
 
     #[test]
-    fn handle_stderr_works() -> anyhow::Result<()> {
+    fn handle_stderr_works() -> Result<()> {
         let mut child = Command::new("sh")
             .args(["-c", "echo err >&2"])
             .stderr(Stdio::piped())
             .spawn()?;
-        let stderr = child.stderr.take().unwrap();
+        let stderr = child.stderr.take().ok_or(AuditCheckError::Stderr)?;
         let (tx, rx) = channel();
         handle_stderr(stderr, &tx)?;
         drop(tx);
@@ -146,7 +160,7 @@ mod test {
     }
 
     #[test]
-    fn handle_status_success() -> anyhow::Result<()> {
+    fn handle_status_success() -> Result<()> {
         let status = Command::new("true").status()?;
         let (tx, rx) = channel();
         handle_status(status, tx)?;
@@ -155,7 +169,7 @@ mod test {
     }
 
     #[test]
-    fn handle_status_failure() -> anyhow::Result<()> {
+    fn handle_status_failure() -> Result<()> {
         let status = Command::new("false").status()?;
         let (tx, rx) = channel();
         handle_status(status, tx)?;

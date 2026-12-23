@@ -51,115 +51,104 @@ fn input_create_issue() -> String {
 }
 
 #[cfg(test)]
-#[allow(unsafe_code)]
 mod test {
-    use super::Config;
-    use std::sync::{LazyLock, Mutex};
+    use crate::config::Config;
+    use anyhow::Result;
+    use std::{
+        env::{remove_var, set_var},
+        sync::{Mutex, PoisonError},
+    };
+    use tracing::Level;
 
-    static ENV_MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+    static ENV_MUTEX: Mutex<()> = Mutex::new(());
 
-    #[test]
-    fn config_defaults() {
-        let _lock = ENV_MUTEX.lock().unwrap();
-        unsafe {
-            std::env::set_var("INPUT_TOKEN", "tok");
-            std::env::set_var("GITHUB_REPOSITORY", "owner/repo");
-            std::env::remove_var("INPUT_LEVEL");
-            std::env::remove_var("INPUT_DENY");
-            std::env::remove_var("INPUT_CREATE_ISSUE");
+    const NAMES: [&str; 5] = [
+        "INPUT_TOKEN",
+        "GITHUB_REPOSITORY",
+        "INPUT_LEVEL",
+        "INPUT_DENY",
+        "INPUT_CREATE_ISSUE",
+    ];
+
+    /// Read a `Config` with only `vars` set out of the variables it looks at,
+    /// and clear them all again afterwards.
+    #[allow(
+        unsafe_code,
+        reason = "setting environment variables is unsafe; `ENV_MUTEX` serializes the tests that do"
+    )]
+    fn config_from(vars: &[(&str, &str)]) -> Result<Config> {
+        let _lock = ENV_MUTEX.lock().unwrap_or_else(PoisonError::into_inner);
+        let clear = || {
+            for name in NAMES {
+                // SAFETY: only these tests touch these variables, and they hold the lock.
+                unsafe { remove_var(name) };
+            }
+        };
+        clear();
+        for (name, value) in vars {
+            // SAFETY: as above.
+            unsafe { set_var(name, value) };
         }
-        let config = Config::from_env().unwrap();
-        assert_eq!(config.token, "tok");
-        assert_eq!(config.owner_repo, "owner/repo");
-        assert_eq!(config.deny, "warnings");
-        assert_eq!(config.level, tracing::Level::INFO);
-        assert!(!config.create_issue);
-        unsafe {
-            std::env::remove_var("INPUT_TOKEN");
-            std::env::remove_var("GITHUB_REPOSITORY");
-        }
+        let config = Config::from_env();
+        clear();
+        config
     }
 
     #[test]
-    fn config_all_vars() {
-        let _lock = ENV_MUTEX.lock().unwrap();
-        unsafe {
-            std::env::set_var("INPUT_TOKEN", "mytoken");
-            std::env::set_var("GITHUB_REPOSITORY", "org/project");
-            std::env::set_var("INPUT_LEVEL", "DEBUG");
-            std::env::set_var("INPUT_DENY", "unsound");
-            std::env::set_var("INPUT_CREATE_ISSUE", "true");
-        }
-        let config = Config::from_env().unwrap();
+    fn config_defaults() -> Result<()> {
+        let config = config_from(&[("INPUT_TOKEN", "tok"), ("GITHUB_REPOSITORY", "owner/repo")])?;
+        assert_eq!(config.token, "tok");
+        assert_eq!(config.owner_repo, "owner/repo");
+        assert_eq!(config.deny, "warnings");
+        assert_eq!(config.level, Level::INFO);
+        assert!(!config.create_issue);
+        Ok(())
+    }
+
+    #[test]
+    fn config_all_vars() -> Result<()> {
+        let config = config_from(&[
+            ("INPUT_TOKEN", "mytoken"),
+            ("GITHUB_REPOSITORY", "org/project"),
+            ("INPUT_LEVEL", "DEBUG"),
+            ("INPUT_DENY", "unsound"),
+            ("INPUT_CREATE_ISSUE", "true"),
+        ])?;
         assert_eq!(config.token, "mytoken");
         assert_eq!(config.owner_repo, "org/project");
         assert_eq!(config.deny, "unsound");
-        assert_eq!(config.level, tracing::Level::DEBUG);
+        assert_eq!(config.level, Level::DEBUG);
         assert!(config.create_issue);
-        unsafe {
-            std::env::remove_var("INPUT_TOKEN");
-            std::env::remove_var("GITHUB_REPOSITORY");
-            std::env::remove_var("INPUT_LEVEL");
-            std::env::remove_var("INPUT_DENY");
-            std::env::remove_var("INPUT_CREATE_ISSUE");
-        }
+        Ok(())
     }
 
     #[test]
     fn config_missing_token_fails() {
-        let _lock = ENV_MUTEX.lock().unwrap();
-        unsafe {
-            std::env::remove_var("INPUT_TOKEN");
-            std::env::set_var("GITHUB_REPOSITORY", "owner/repo");
-        }
-        assert!(Config::from_env().is_err());
-        unsafe {
-            std::env::remove_var("GITHUB_REPOSITORY");
-        }
+        assert!(config_from(&[("GITHUB_REPOSITORY", "owner/repo")]).is_err());
     }
 
     #[test]
     fn config_missing_repo_fails() {
-        let _lock = ENV_MUTEX.lock().unwrap();
-        unsafe {
-            std::env::set_var("INPUT_TOKEN", "tok");
-            std::env::remove_var("GITHUB_REPOSITORY");
-        }
-        assert!(Config::from_env().is_err());
-        unsafe {
-            std::env::remove_var("INPUT_TOKEN");
-        }
+        assert!(config_from(&[("INPUT_TOKEN", "tok")]).is_err());
     }
 
     #[test]
     fn config_invalid_level_fails() {
-        let _lock = ENV_MUTEX.lock().unwrap();
-        unsafe {
-            std::env::set_var("INPUT_TOKEN", "tok");
-            std::env::set_var("GITHUB_REPOSITORY", "owner/repo");
-            std::env::set_var("INPUT_LEVEL", "INVALID");
-        }
-        assert!(Config::from_env().is_err());
-        unsafe {
-            std::env::remove_var("INPUT_TOKEN");
-            std::env::remove_var("GITHUB_REPOSITORY");
-            std::env::remove_var("INPUT_LEVEL");
-        }
+        let vars = [
+            ("INPUT_TOKEN", "tok"),
+            ("GITHUB_REPOSITORY", "owner/repo"),
+            ("INPUT_LEVEL", "INVALID"),
+        ];
+        assert!(config_from(&vars).is_err());
     }
 
     #[test]
     fn config_invalid_create_issue_fails() {
-        let _lock = ENV_MUTEX.lock().unwrap();
-        unsafe {
-            std::env::set_var("INPUT_TOKEN", "tok");
-            std::env::set_var("GITHUB_REPOSITORY", "owner/repo");
-            std::env::set_var("INPUT_CREATE_ISSUE", "yes");
-        }
-        assert!(Config::from_env().is_err());
-        unsafe {
-            std::env::remove_var("INPUT_TOKEN");
-            std::env::remove_var("GITHUB_REPOSITORY");
-            std::env::remove_var("INPUT_CREATE_ISSUE");
-        }
+        let vars = [
+            ("INPUT_TOKEN", "tok"),
+            ("GITHUB_REPOSITORY", "owner/repo"),
+            ("INPUT_CREATE_ISSUE", "yes"),
+        ];
+        assert!(config_from(&vars).is_err());
     }
 }
