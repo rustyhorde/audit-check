@@ -113,6 +113,7 @@ The action runs via Docker (see `action.yml`). Pre-built musl binaries are commi
 
 - `cargo-matrix.yml` runs rustfmt, then nightly clippy, tests (1.88.0, stable, beta, nightly) and coverage on Linux and Windows (gnu + msvc).
 - `macos.yml` runs the same clippy + test + coverage chain on `macos-latest`, but only on demand (`workflow_dispatch`, e.g. `gh workflow run macos.yml --ref <branch>`). GitHub-hosted macOS runners are capacity constrained, so macOS is not part of PR CI or the required checks on `master`; macOS builds are verified locally.
+- `release.yml` runs when a `vX.Y.Z` tag is pushed. It builds the Linux and Windows binaries (no macOS, for the same reason), creates the GitHub release, publishes the Docker image and moves the major version tag. crates.io is published by hand.
 
 ### Git submodule
 
