@@ -10,14 +10,17 @@ use crate::error::AuditCheckError;
 use anyhow::Error;
 use std::any::Any;
 
-#[allow(clippy::needless_pass_by_value)]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "`map_err` passes the join error by value"
+)]
 pub(crate) fn handle_join_error(_e: Box<dyn Any + Send>) -> Error {
     AuditCheckError::Join.into()
 }
 
 #[cfg(test)]
 mod test {
-    use super::handle_join_error;
+    use crate::utils::handle_join_error;
     use std::any::Any;
 
     #[test]

@@ -17,7 +17,7 @@ pub(crate) fn check_rustc_version(meta: &VersionMeta) -> Result<bool> {
 
 #[cfg(test)]
 mod test {
-    use super::check_rustc_version;
+    use crate::check::rustc::check_rustc_version;
     use anyhow::Result;
     use rustc_version::{version_meta, version_meta_for};
 
@@ -32,13 +32,13 @@ LLVM version: 13.0.0
 
     #[test]
     fn check_rustc_version_succeeds() -> Result<()> {
-        assert!(check_rustc_version(&version_meta()?).is_ok());
+        assert!(check_rustc_version(&version_meta()?)?);
         Ok(())
     }
 
     #[test]
     fn check_rustc_version_fails() -> Result<()> {
-        assert!(check_rustc_version(&version_meta_for(OLD_RUSTC)?).is_ok());
+        assert!(!check_rustc_version(&version_meta_for(OLD_RUSTC)?)?);
         Ok(())
     }
 }

@@ -30,7 +30,7 @@ pub(crate) fn initialize(level: Level) -> Result<()> {
 
 #[cfg(test)]
 mod test {
-    use super::initialize;
+    use crate::log::initialize;
     use tracing::Level;
 
     #[test]
