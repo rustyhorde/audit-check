@@ -56,19 +56,16 @@ This project is still hosted on GitHub (the `gh` remote), so it doesn't follow t
 
 ```sh
 # Build
-cargo build
+cargo rake build
 
 # Run tests
-cargo test
+cargo rake test
 
 # Run a single test
 cargo test <test_name>
 
-# Lint (nightly required for full lint set)
-cargo clippy
-
-# Check with nightly (activates the full deny list in main.rs)
-cargo +nightly check
+# Lint (the full deny list in main.rs only fires on a nightly toolchain)
+cargo rake clippy
 
 # Run the on-demand macOS CI pipeline against a branch
 gh workflow run macos.yml --ref <branch>
